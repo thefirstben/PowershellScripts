@@ -19487,6 +19487,7 @@ Function Get-SentinelAppInfo { # Get App logs from Sentinel
   $AzureMonitorToken,
   $Token,
   [switch]$SimplifiedQuery,
+  [switch]$Colorize, # Wraps values in ANSI colors (display only, breaks filtering on those columns)
   [switch]$ShowOnlySuccess,
   [switch]$ShowOnlyFailure,
   [switch]$ConditionalAccessShowOnlySuccess,
@@ -19641,9 +19642,14 @@ Function Get-SentinelAppInfo { # Get App logs from Sentinel
 
   # Convert TimeGenerated from UTC to the local user timezone (WEBSITE_TIME_ZONE for FunctionApps)
   $localTz = if ($env:WEBSITE_TIME_ZONE) { [System.TimeZoneInfo]::FindSystemTimeZoneById($env:WEBSITE_TIME_ZONE) } else { [System.TimeZoneInfo]::Local }
+  $green = $PSStyle.Foreground.Green; $red = $PSStyle.Foreground.Red; $reset = $PSStyle.Reset
   $ResultRaw = $ResultRaw | ForEach-Object {
    $_ | Add-Member -MemberType NoteProperty -Name 'Local_TimeGenerated' -Value ([System.TimeZoneInfo]::ConvertTimeFromUtc([datetime]::SpecifyKind($_.TimeGenerated, [System.DateTimeKind]::Utc), $localTz))
    $_ | Add-Member -MemberType NoteProperty -Name 'Local_Timezone' -Value $localTz.Id
+   if ($Colorize) {
+    $_.ResultSignature = $(if ($_.ResultSignature -eq 'SUCCESS') { $green } else { $red }) + $_.ResultSignature + $reset
+    $_.ConditionalAccessStatus = $(if ($_.ConditionalAccessStatus -in 'success', 'notApplied') { $green } else { $red }) + $_.ConditionalAccessStatus + $reset
+   }
    $_
   }
 
