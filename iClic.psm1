@@ -19290,12 +19290,13 @@ Function Get-SentinelUserInfo { # Get user logs from Sentinel
   if ($ResultTypeExclusion) { $QueryStart += '| where ResultType !in (' + ($ResultTypeExclusion -join ',') + ')' }
   if ($ResultTypeInclusion) { $QueryStart += '| where ResultType in (' + ($ResultTypeInclusion -join ',') + ')' }
 
-  # Get distinct Devices directly from Sentinel (avoids pulling/parsing every log line just to dedupe locally)
+  # Get distinct devices and compliance at the latest sign-in directly from Sentinel
   if ($ShowUniqueDevices) {
    $Query = $QueryStart + '| extend UnifiedDeviceDetailSTRING = coalesce(DeviceDetail_dynamic, parse_json(DeviceDetail_string))
- | extend DeviceId = tostring(UnifiedDeviceDetailSTRING.deviceId), DeviceDisplayName = tostring(UnifiedDeviceDetailSTRING.displayName), DeviceOS = tostring(UnifiedDeviceDetailSTRING.operatingSystem), DeviceBrowser = tostring(UnifiedDeviceDetailSTRING.browser), DeviceTrustType = tostring(UnifiedDeviceDetailSTRING.trustType)
+ | extend DeviceId = tostring(UnifiedDeviceDetailSTRING.deviceId), DeviceDisplayName = tostring(UnifiedDeviceDetailSTRING.displayName), DeviceOS = tostring(UnifiedDeviceDetailSTRING.operatingSystem), DeviceBrowser = tostring(UnifiedDeviceDetailSTRING.browser), DeviceTrustType = tostring(UnifiedDeviceDetailSTRING.trustType), DeviceIsCompliant = tobool(UnifiedDeviceDetailSTRING.isCompliant)
  | where isnotempty(DeviceId) or isnotempty(DeviceDisplayName)
- | summarize ConnectionCount = count() by DeviceId, DeviceDisplayName, DeviceOS, DeviceBrowser, DeviceTrustType
+ | summarize ConnectionCount = count(), arg_max(TimeGenerated, DeviceIsCompliant) by DeviceId, DeviceDisplayName, DeviceOS, DeviceBrowser, DeviceTrustType
+ | project-away TimeGenerated
  | sort by ConnectionCount desc'
    Write-Verbose "Final Query : $Query"
    $ResultRaw = Get-AzureLogAnalyticsRequest -WorkspaceID $WorkspaceID -Query $Query -Token $AzureMonitorToken -ErrorAction Stop
@@ -19496,6 +19497,8 @@ Function Get-SentinelAppInfo { # Get App logs from Sentinel
   [switch]$ShowSecretDetails,
   [switch]$ShowRawResult,
   [switch]$ShowUniqueUsers,
+  [switch]$ShowUniqueDevices,
+  [switch]$ShowUniqueIPs,
   $Duration = '1d',
   $StartDuration,
   $EndDuration,
@@ -19503,6 +19506,8 @@ Function Get-SentinelAppInfo { # Get App logs from Sentinel
  )
   # Example : $Result = get-sentinelappInfo -App $AppName -Duration '1d' -SimplifiedQuery -StartDuration "2025-12-19 14:46:33" -EndDuration "2025-12-20 14:46:33"
   # Example : $Result = get-sentinelappInfo -App $AppName -Duration '30d' -ShowUniqueUsers # Returns distinct UserDisplayName+UserPrincipalName, computed server-side (Sentinel) instead of client-side
+  # Example : $Result = get-sentinelappInfo -App $AppName -Duration '30d' -ShowUniqueDevices # Returns distinct devices, connection counts and compliance at the latest sign-in
+  # Example : $Result = get-sentinelappInfo -App $AppName -Duration '30d' -ShowUniqueIPs # Returns distinct IPs and connection counts
   try {
 
   Write-Verbose "Getting WorkspaceID"
@@ -19588,6 +19593,27 @@ Function Get-SentinelAppInfo { # Get App logs from Sentinel
    return ($ResultRaw | Select-Object UserDisplayName, UserPrincipalName, @{Name = 'UserObjectId'; Expression = { $_.UserId } }, UsageCount)
   }
 
+  if ($ShowUniqueDevices) {
+   $Query = $QueryStart + '| extend UnifiedDeviceDetailSTRING = coalesce(DeviceDetail_dynamic, parse_json(DeviceDetail_string))
+ | extend DeviceId = tostring(UnifiedDeviceDetailSTRING.deviceId), DeviceDisplayName = tostring(UnifiedDeviceDetailSTRING.displayName), DeviceOS = tostring(UnifiedDeviceDetailSTRING.operatingSystem), DeviceBrowser = tostring(UnifiedDeviceDetailSTRING.browser), DeviceTrustType = tostring(UnifiedDeviceDetailSTRING.trustType), DeviceIsCompliant = tobool(UnifiedDeviceDetailSTRING.isCompliant)
+ | where isnotempty(DeviceId) or isnotempty(DeviceDisplayName)
+ | summarize ConnectionCount = count(), arg_max(TimeGenerated, DeviceIsCompliant) by DeviceId, DeviceDisplayName, DeviceOS, DeviceBrowser, DeviceTrustType
+ | project-away TimeGenerated
+ | sort by ConnectionCount desc'
+   Write-Verbose "Final Query : $Query"
+   $ResultRaw = Get-AzureLogAnalyticsRequest -WorkspaceID $WorkspaceID -Query $Query -Token $AzureMonitorToken -ErrorAction Stop
+   if (! $ResultRaw) { return }
+   return ($ResultRaw | Select-Object @{Name = 'SearchedApp'; Expression = { $App } }, *)
+  }
+
+  if ($ShowUniqueIPs) {
+   $Query = $QueryStart + '| where isnotempty(IPAddress) | summarize ConnectionCount = count() by IPAddress | sort by ConnectionCount desc'
+   Write-Verbose "Final Query : $Query"
+   $ResultRaw = Get-AzureLogAnalyticsRequest -WorkspaceID $WorkspaceID -Query $Query -Token $AzureMonitorToken -ErrorAction Stop
+   if (! $ResultRaw) { return }
+   return ($ResultRaw | Select-Object @{Name = 'SearchedApp'; Expression = { $App } }, *)
+  }
+
   # Add Unified Values
   $QueryStart += '| extend UnifiedMFADetailSTRING = coalesce(MfaDetail_dynamic, parse_json(MfaDetail_string))
  | extend UnifiedDeviceDetailSTRING = coalesce(DeviceDetail_dynamic, parse_json(DeviceDetail_string))
@@ -19635,7 +19661,7 @@ Function Get-SentinelAppInfo { # Get App logs from Sentinel
   Write-Verbose "Final Query : $Query"
 
   # Launch Query
-  $ResultRaw = Get-AzureLogAnalyticsRequest -WorkspaceID $WorkspaceID -Query $Query -Token $AzureMonitorToken -ErrorAction Stop
+  $ResultRaw = Get-AzureLogAnalyticsRequest -WorkspaceID $WorkspaceID -Query $Query -Token $AzureMonitorToken -ErrorAction Stop | Sort-Object -Property TimeGenerated
 
   # Stop here if no results where found
   if (! $ResultRaw) { return }
