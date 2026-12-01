@@ -11179,13 +11179,22 @@ Function Add-AzureRBACRights { # Add Azure RBAC permissions
   [parameter(Mandatory = $false)]$UserToken, # Graph Token
   $APIVersion = "2022-04-01",
   [switch]$Eligible, # Create a PIM Eligible assignment instead of an Active one
-  [Parameter(Mandatory=$false)]$EligibleDuration = "P365D", # ISO8601 duration (ex : P365D / PT8H) - Default policy usually caps eligibility at 1 year
-  [switch]$EligiblePermanent, # Requires the PIM policy at that scope to allow permanent eligible assignments
-  [Parameter(Mandatory=$false)]$EligibleStartDateTime, # Optional start date, defaults to now
+  [Parameter(Mandatory=$false)][DateTimeOffset]$StartDateTime, # Optional start date, defaults to now
+  [Parameter(Mandatory=$false)][DateTimeOffset]$EndDateTime, # Optional end date, instead of duration
+  [Parameter(Mandatory=$false)][ValidateNotNullOrEmpty()][String]$Duration = "P365D", # ISO 8601 duration (ex: P365D / PT8H)
+  [switch]$Permanent, # No expiration; subject to the role policy
   $PIMAPIVersion = "2020-10-01"
   )
 
  Try {
+    if ($Permanent -and ($PSBoundParameters.ContainsKey('EndDateTime') -or $PSBoundParameters.ContainsKey('Duration'))) { Throw "-Permanent cannot be combined with -EndDateTime or -Duration." }
+    if ($PSBoundParameters.ContainsKey('EndDateTime') -and $PSBoundParameters.ContainsKey('Duration')) { Throw "Use either -EndDateTime or -Duration, not both." }
+    if ($PSBoundParameters.ContainsKey('StartDateTime')) { $StartDate = $StartDateTime.UtcDateTime } else { $StartDate = [DateTime]::UtcNow }
+    if ($PSBoundParameters.ContainsKey('EndDateTime')) {
+     if ($EndDateTime -le [DateTimeOffset]::UtcNow) { Throw "-EndDateTime must be in the future." }
+     if ($EndDateTime.UtcDateTime -le $StartDate) { Throw "-EndDateTime must be later than -StartDateTime." }
+    }
+
     if (-not $AzureToken) {
    $AzureToken = $global:AzureToken
     }
@@ -11289,29 +11298,33 @@ Function Add-AzureRBACRights { # Add Azure RBAC permissions
    $properties["description"] = $Description
   }
 
-  if ($Eligible) {
-   # PIM Eligible assignments use roleEligibilityScheduleRequests instead of roleAssignments
+  if ($Eligible -or -not $Permanent -or $PSBoundParameters.ContainsKey('StartDateTime')) {
    $properties["requestType"] = "AdminAssign"
    $properties.Remove("principalType")
    if ($Description) { $properties["justification"] = $Description ; $properties.Remove("description") }
 
-   if ($EligibleStartDateTime) { $StartDate = (Get-Date $EligibleStartDateTime).ToUniversalTime() } else { $StartDate = (Get-Date).ToUniversalTime() }
-
-   if ($EligiblePermanent) {
+   if ($Permanent) {
     $expiration = @{ type = "NoExpiration" }
+   } elseif ($PSBoundParameters.ContainsKey('EndDateTime')) {
+    $expiration = @{ type = "AfterDateTime" ; endDateTime = $EndDateTime.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ") }
    } else {
-    $expiration = @{ type = "AfterDuration" ; duration = $EligibleDuration }
+    $expiration = @{ type = "AfterDuration" ; duration = $Duration }
    }
 
    $properties["scheduleInfo"] = @{
-    startDateTime = $StartDate.ToString("yyyy-MM-ddTHH:mm:ssZ")
+    startDateTime = $StartDate.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ")
     expiration = $expiration
    }
 
    $body = @{ properties = $properties } | ConvertTo-Json -Depth 5
 
-  Write-Host -ForegroundColor Cyan -Object "Assigning ELIGIBLE role $Role for $Id [$ID_Type] on Scope $FullScope"
-  $putUrl = "https://management.azure.com$($FullScope)/providers/Microsoft.Authorization/roleEligibilityScheduleRequests/$($assignmentName)?api-version=$PIMAPIVersion"
+   if ($Eligible) {
+    Write-Host -ForegroundColor Cyan -Object "Assigning ELIGIBLE role $Role for $Id [$ID_Type] on Scope $FullScope"
+    $putUrl = "https://management.azure.com$($FullScope)/providers/Microsoft.Authorization/roleEligibilityScheduleRequests/$($assignmentName)?api-version=$PIMAPIVersion"
+   } else {
+    Write-Host -ForegroundColor Cyan -Object "Assigning ACTIVE role $Role for $Id [$ID_Type] on Scope $FullScope"
+    $putUrl = "https://management.azure.com$($FullScope)/providers/Microsoft.Authorization/roleAssignmentScheduleRequests/$($assignmentName)?api-version=$PIMAPIVersion"
+   }
   } else {
    $body = @{ properties = $properties } | ConvertTo-Json -Depth 5
 

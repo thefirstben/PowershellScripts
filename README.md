@@ -4,6 +4,23 @@ Many functions will work on older Powershell versions, but since Microsoft will 
 I just uploaded all my functions that i used for all kinds of stuff in iClic-Shared.psm1, do not hesitate to give me feedback if you find anything that is not working as expected.
 I will add function descriptions as soon as i find a little time
 
+## Azure RBAC assignments
+
+`Add-AzureRBACRights` creates an active assignment by default. Add `-Eligible` to require activation before use. Both assignment types expire after one year by default. Use `-Duration` (an ISO 8601 duration) or `-EndDateTime` to change the expiration, or `-Permanent` for no expiration. Use at most one of these three options. `-StartDateTime` optionally sets the start; otherwise it is now.
+
+```powershell
+# Active until a specified date
+Add-AzureRBACRights -Id $ObjectId -ID_Type User -Role Contributor -Scope $Scope -EndDateTime '2027-01-31T18:00:00+01:00'
+
+# Eligible for 30 days
+Add-AzureRBACRights -Id $ObjectId -ID_Type User -Role Contributor -Scope $Scope -Eligible -Duration 'P30D'
+
+# Active without expiration
+Add-AzureRBACRights -Id $ObjectId -ID_Type User -Role Contributor -Scope $Scope -Permanent
+```
+
+Dates with an offset are converted to UTC; dates without an offset use the local time zone. The end date must be in the future and after the start date. Azure role settings and permissions may restrict these assignments, including permanent eligibility. The former `-EligibleDuration`, `-EligibleStartDateTime`, and `-EligiblePermanent` parameters are replaced by `-Duration`, `-StartDateTime`, and `-Permanent`.
+
 ## Bulk Enterprise App Permission Export
 
 `Get-AzureServicePrincipalPermissionsForAllApps` reports granted application and delegated permissions. It retrieves service principals and their role definitions once, collects delegated grants tenant-wide, and queries application-role assignments once per selected app. Collections are paginated automatically; additional page requests and throttling retries may be necessary.
