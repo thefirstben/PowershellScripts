@@ -55,9 +55,9 @@
 # Console history found here : (Get-PSReadLineOption).HistorySavePath
 # To generate Self Signed Certificate : $Certificate=New-SelfSignedCertificate -Subject "$($env:username)" -CertStoreLocation "Cert:\CurrentUser\My" -KeyExportPolicy NonExportable -KeySpec Signature -KeyLength 2048 -KeyAlgorithm RSA -HashAlgorithm SHA256 -NotAfter $((get-date).addmonths(6))
 # To generate Self Signed Certificate for App Registration : $Certificate=New-SelfSignedCertificate -Subject "$AppName" -CertStoreLocation "Cert:\CurrentUser\My" -KeySpec Signature -KeyLength 2048 -KeyAlgorithm RSA -HashAlgorithm SHA256 -NotAfter $((get-date).addmonths(6))
-# Export Cert : $Certificate | Export-Certificate -Type CERT -FilePath "$iClic_TempPath\$AppName.cer"
-# Export PFX : $Password = New-Password ;  $Certificate | Export-PfxCertificate -FilePath "$iClic_TempPath\$AppName.pfx" -Password (ConvertTo-SecureString -String $Password -Force -AsPlainText)
-# Full EXPORT : $AppName = "AppName" ; $Password = New-Password ;  gci cert:\CurrentUser\My | ? Subject -like "*$AppName" | Export-PfxCertificate -FilePath "$iClic_TempPath\$AppName.pfx" -Password (ConvertTo-SecureString -String $Password -Force -AsPlainText)
+# Export Cert : $Certificate | Export-Certificate -Type CERT -FilePath "$AppName.cer"
+# Export PFX : $Password = New-Password ;  $Certificate | Export-PfxCertificate -FilePath "$AppName.pfx" -Password (ConvertTo-SecureString -String $Password -Force -AsPlainText)
+# Full EXPORT : $AppName = "AppName" ; $Password = New-Password ;  gci cert:\CurrentUser\My | ? Subject -like "*$AppName" | Export-PfxCertificate -FilePath "$AppName.pfx" -Password (ConvertTo-SecureString -String $Password -Force -AsPlainText)
 # Default Catch : Write-Error "Error in $($MyInvocation.MyCommand.Name) : $_"
 # Catch with Graph : $_.ErrorDetails.Message
 # Query in Azure without any specific module, check example : Get-AzureManagementGroups
@@ -14051,6 +14051,31 @@ Function Add-AzureServicePrincipalOwner { # Add a Owner to a Service Principal (
    --uri "https://graph.microsoft.com/v1.0/servicePrincipals/$ServicePrincipalID/owners/`$ref" `
    --headers Content-Type=application/json `
    --body $Body
+}
+Function Remove-AzureServicePrincipalOwner { # Remove an owner from a Service Principal (it is different than App Registration Owners)
+ Param (
+  [Parameter(Mandatory=$true)]$Owner,  # UPN or Object ID of the user to remove as owner
+  [Parameter(Mandatory=$true)]$Application, # Service Principal AppID (client ID), ObjectID or Display Name
+  [Parameter(HelpMessage = 'When Application is a GUID, prioritize ObjectID over AppID for lookup.')][switch]$PriorityObjectID,
+  $Token
+ )
+ Try {
+  $authDetails = Get-AuthMethod -BoundParameters $PSBoundParameters -PassedToken $Token -TokenOnly
+  Write-Verbose "Removing user $Owner as owner of Service Principal $Application"
+  if (Assert-IsGUID $Owner) {
+   $UserObjectID = $Owner
+  } else {
+   $UserObjectID = (Get-AzureADUserInfo -UPNorID $Owner -Token $authDetails.Token -ErrorAction Stop).ID
+  }
+  Write-Verbose "Found user with Object ID $UserObjectID"
+  $SpInfo = Get-AzureServicePrincipal -Application $Application -PriorityObjectID:$PriorityObjectID -Token $authDetails.Token -ErrorAction Stop
+  if (!$SpInfo.ID) { Throw "Service Principal not found: $Application" } else { Write-Verbose "Found Service Principal with Object ID $($SpInfo.ID)" }
+  Write-Host -ForegroundColor "Cyan" "Removing owner $Owner from Service Principal $($SpInfo.displayName)"
+  Get-AzureGraph -Token $authDetails.Token -GraphRequest "/servicePrincipals/$($SpInfo.ID)/owners/$UserObjectID/`$ref" -Method DELETE -ErrorAction Stop
+  Write-Host -ForegroundColor "Green" "Successfully removed owner $Owner from Service Principal $($SpInfo.displayName)"
+ } Catch {
+  Write-Error "Error in $($MyInvocation.MyCommand.Name) : $_"
+ }
 }
 Function Get-AzureServicePrincipalPolicyPermissions { # Used to convert ID to names of Service Principal Permission (Can be used to get ID of Role of a backend API for example). Uses AzCli or Graph
  [CmdletBinding()]
