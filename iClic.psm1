@@ -11824,9 +11824,9 @@ Function Remove-AzureAppRegistrationOwner { # Remove an owner from an App Regist
   Write-Verbose "Found user with Object ID $UserObjectID"
   $AppInfo = Get-AzureAppRegistration -Application $Application -Token $authDetails.Token -ErrorAction Stop
   if (!$AppInfo.ID) { Throw "Application not found: $Application" } else { Write-Verbose "Found App with Object ID $($AppInfo.ID)" }
-  Write-Host -ForegroundColor "Cyan" "Adding owner $Owner on App Registration $($AppInfo.displayName)"
+  Write-Host -ForegroundColor "Cyan" "Removing owner $Owner on App Registration $($AppInfo.displayName)"
   Get-AzureGraph -Token $authDetails.Token -GraphRequest "/applications/$($AppInfo.ID)/owners/$UserObjectID/`$ref" -Method DELETE -ErrorAction Stop
-  Write-Host -ForegroundColor "Green" "Successfully added owner $Owner to App Registration $($AppInfo.displayName)"
+  Write-Host -ForegroundColor "Green" "Successfully removed owner $Owner from App Registration $($AppInfo.displayName)"
  } Catch {
   Write-Error "Error in $($MyInvocation.MyCommand.Name) : $_"
  }
