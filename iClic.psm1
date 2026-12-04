@@ -18615,6 +18615,7 @@ Function Get-AzureConditionalAccessPolicies { # Get all conditional Access Polic
   $ExcludeApplications = ($Policy.conditions.applications.excludeApplications | ForEach-Object {
    if ((Assert-IsGUID -Value $_) -and $AppListHash.ContainsKey($_)) { $AppListHash[$_].DisplayName } else { $_ }
   }) -join(";")
+  $IncludeUserActions = $Policy.conditions.applications.includeUserActions -join(";")
 
   $ApplicationFilterInclude = ($Policy.conditions.applications.applicationFilter | Where-Object mode -eq include).Rule
   $ApplicationFilterExclude = ($Policy.conditions.applications.applicationFilter | Where-Object mode -eq exclude).Rule
@@ -18664,6 +18665,7 @@ Function Get-AzureConditionalAccessPolicies { # Get all conditional Access Polic
    excludeGuestsOrExternalUsers = $ExcludeGuestsOrExternalUsers
    includeApplications = $IncludeApplications
    excludeApplications = $ExcludeApplications
+   includeUserActions = $IncludeUserActions
    applicationFilter_Include = $ApplicationFilterInclude
    applicationFilter_Exclude = $ApplicationFilterExclude
    includePlatforms = $IncludePlatforms
@@ -19711,7 +19713,7 @@ Function Get-SentinelAppInfo {
 
  .PARAMETER SimplifiedQuery
   Returns a reduced set of columns (for example TimeGenerated, AppDisplayName, UserPrincipalName, IPAddress,
-  ResultSignature, ConditionalAccessStatus, DeviceDisplayName). Useful when retrieving large volumes of data.
+  ResultSignature, ResultType, ConditionalAccessStatus, DeviceDisplayName). Useful when retrieving large volumes of data.
 
  .PARAMETER Colorize
   Wraps ResultSignature and ConditionalAccessStatus values in ANSI colors. Conditional Access notApplied is green.
@@ -19959,7 +19961,7 @@ Function Get-SentinelAppInfo {
   # Get Simplified Answer, important when looking for much data to avoid getting blocked by API
   if ($SimplifiedQuery) {
     $QueryStart += '| project TimeGenerated,AppDisplayName = coalesce(AppDisplayName, ServicePrincipalName),AppId,ResourceDisplayName,ResourceIdentity,UserDisplayName,UserId,UserPrincipalName,
-   IPAddress,AuthenticationRequirement,Category,ResultSignature,ConditionalAccessStatus, ClientAppUsed, AuthenticationProtocol,
+   IPAddress,AuthenticationRequirement,Category,ResultSignature,ResultType,ConditionalAccessStatus, ClientAppUsed, AuthenticationProtocol,
    ResultDescription,DeviceDisplayName = UnifiedDeviceDetailSTRING.displayName,
    DeviceOS = UnifiedDeviceDetailSTRING.operatingSystem,DeviceBrowser = UnifiedDeviceDetailSTRING.browser,DeviceTrust = UnifiedDeviceDetailSTRING.trustType,
    Conditional_Access_Success, Conditional_Access_Failure,ServicePrincipalCredentialKeyId'
