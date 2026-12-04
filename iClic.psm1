@@ -19195,7 +19195,90 @@ Function Get-AzureLogAnalyticsRequest { # Run cmd towards Log Analytics Workspac
 #endregion SECTION : Log Analytics
 #region SECTION : Sentinel Specific Functions
 
-Function Get-SentinelUserInfo { # Get user logs from Sentinel
+Function Get-SentinelUserInfo {
+ <#
+ .SYNOPSIS
+  Retrieves Sentinel sign-in logs for a user or device.
+
+ .DESCRIPTION
+  Queries interactive and non-interactive user sign-ins in the Log Analytics workspace.
+  Supply a user identifier or a device ID. User and application names are resolved through
+  Microsoft Graph. Unique-device, IP and application summaries are calculated server-side;
+  if more than one summary switch is specified, devices take precedence over IPs and apps.
+  Normal sign-in results include a local time conversion.
+
+ .PARAMETER User
+  User object ID or exact user value identified by UserType. Required in the User parameter set.
+ .PARAMETER DeviceId
+  Device GUID to search for in device details or authentication details. Required in the Device parameter set.
+ .PARAMETER ConditionalAccessShowOnlySuccess
+  Include only sign-ins with a successful Conditional Access status.
+ .PARAMETER ConditionalAccessShowOnlyFailure
+  Include only sign-ins with a failed Conditional Access status.
+ .PARAMETER ShowOnlySuccess
+  Include only sign-ins with a SUCCESS result signature.
+ .PARAMETER ShowOnlyFailures
+  Include only sign-ins with a FAILURE result signature.
+ .PARAMETER ShowOnlyInteractive
+  Include only interactive sign-ins from SigninLogs.
+ .PARAMETER ConditionalAccessIgnoreNotApplied
+  Exclude sign-ins whose Conditional Access status is notApplied.
+ .PARAMETER SimplifiedQuery
+  Request a reduced set of columns and omit ID fields from the output.
+ .PARAMETER IncludeMFARequirement
+  Include status additional details as MFARequirement in a simplified query.
+ .PARAMETER ShowOnlyMFA
+  Include only sign-ins with non-empty MFA details.
+ .PARAMETER AppFilter
+  Filter by application ID or display name, matching the sign-in application or resource.
+ .PARAMETER ShowUniqueDevices
+  Return devices and connection counts, with compliance from the latest matching sign-in.
+ .PARAMETER ShowUniqueIPs
+  Return IP addresses and connection counts.
+ .PARAMETER ShowUniqueApps
+  Return application and resource combinations and connection counts.
+ .PARAMETER Colorize
+  Add ANSI colors to result and Conditional Access status values. This affects filtering on those values.
+ .PARAMETER Readable
+  Enable both SimplifiedQuery and Colorize.
+ .PARAMETER ShowRawResult
+  Skip JSON expansion and return the queried columns with local time. SimplifiedQuery still limits the columns.
+ .PARAMETER HidePrivateData
+  Remove IPAddress from normal results. Unique summaries return before this option is applied.
+ .PARAMETER ResultTypeExclusion
+  Result type codes to exclude, for example 50126 and 53003.
+ .PARAMETER ResultTypeInclusion
+  Result type codes to include, for example 90094.
+ .PARAMETER AzureMonitorToken
+  Azure Monitor token. Defaults to $global:AzureMonitorToken.
+ .PARAMETER Token
+  Token used for user or application name lookup; otherwise the configured authentication method is used.
+ .PARAMETER Duration
+  KQL lookback duration, such as '12h' or '30d'. Defaults to '1d'; overridden by StartDuration.
+ .PARAMETER StartDuration
+  Start date and time of the query window; overrides Duration.
+ .PARAMETER EndDuration
+  End date and time of the query window. Defaults to the current time.
+ .PARAMETER WorkspaceID
+  Log Analytics workspace ID. Defaults to $global:SentinelWorkspaceID.
+ .PARAMETER UserType
+  Field used to resolve a non-GUID User: DisplayName, Mail or UserPrincipalName (default).
+
+ .EXAMPLE
+  Get-SentinelUserInfo -User 'user@example.com' -Duration '7d' -SimplifiedQuery
+
+  Retrieves a reduced view of the user's sign-ins over the last seven days.
+ .EXAMPLE
+  Get-SentinelUserInfo -User 'user@example.com' -Duration '30d' -ShowUniqueIPs
+
+  Summarizes the IP addresses used by the user.
+ .EXAMPLE
+  Get-SentinelUserInfo -DeviceId '00000000-0000-0000-0000-000000000001' -ShowOnlyFailures
+
+  Retrieves failed sign-ins associated with the device.
+ .OUTPUTS
+  Sign-in records or aggregated device, IP address or application records.
+ #>
  [CmdletBinding(DefaultParameterSetName = 'User')]
  Param (
   [Parameter(Mandatory = $true, ParameterSetName = 'User')]$User,
@@ -19489,6 +19572,78 @@ Function Get-SentinelUserInfo { # Get user logs from Sentinel
  }
 }
 Function Get-SentinelDeviceInfo {
+ <#
+ .SYNOPSIS
+  Retrieves Sentinel user sign-in logs associated with a device.
+
+ .DESCRIPTION
+  Calls Get-SentinelUserInfo with a device GUID and forwards the supplied filters and
+  output options. It searches interactive and non-interactive user sign-in logs.
+  Unique-device and IP summaries are computed server-side and take precedence over
+  normal output options; the device summary takes precedence if both are requested.
+
+ .PARAMETER DeviceId
+  Device GUID to search for in device details or authentication details. Alias: Device.
+ .PARAMETER ConditionalAccessShowOnlySuccess
+  Include only sign-ins with a successful Conditional Access status.
+ .PARAMETER ConditionalAccessShowOnlyFailure
+  Include only sign-ins with a failed Conditional Access status.
+ .PARAMETER ShowOnlySuccess
+  Include only sign-ins with a SUCCESS result signature.
+ .PARAMETER ShowOnlyFailures
+  Include only sign-ins with a FAILURE result signature.
+ .PARAMETER ShowOnlyInteractive
+  Include only interactive sign-ins from SigninLogs.
+ .PARAMETER ConditionalAccessIgnoreNotApplied
+  Exclude sign-ins whose Conditional Access status is notApplied.
+ .PARAMETER SimplifiedQuery
+  Request a reduced set of columns and omit ID fields from the output.
+ .PARAMETER IncludeMFARequirement
+  Include status additional details as MFARequirement in a simplified query.
+ .PARAMETER ShowRawResult
+  Skip JSON expansion and return the queried columns with local time.
+ .PARAMETER ShowUniqueDevices
+  Return devices and connection counts, with compliance from the latest matching sign-in.
+ .PARAMETER ShowUniqueIPs
+  Return IP addresses and connection counts.
+ .PARAMETER Colorize
+  Add ANSI colors to result and Conditional Access status values. This affects filtering on those values.
+ .PARAMETER Readable
+  Enable both SimplifiedQuery and Colorize.
+ .PARAMETER HidePrivateData
+  Remove IPAddress from normal results. Unique summaries return before this option is applied.
+ .PARAMETER ShowOnlyMFA
+  Include only sign-ins with non-empty MFA details.
+ .PARAMETER Token
+  Token used for application name lookup; otherwise the configured authentication method is used.
+ .PARAMETER ResultTypeExclusion
+  Result type codes to exclude, for example 50126 and 53003.
+ .PARAMETER ResultTypeInclusion
+  Result type codes to include, for example 90094.
+ .PARAMETER AzureMonitorToken
+  Azure Monitor token. Defaults to $global:AzureMonitorToken.
+ .PARAMETER Duration
+  KQL lookback duration, such as '12h' or '30d'. Defaults to '1d'; overridden by StartDuration.
+ .PARAMETER StartDuration
+  Start date and time of the query window; overrides Duration.
+ .PARAMETER EndDuration
+  End date and time of the query window. Defaults to the current time.
+ .PARAMETER WorkspaceID
+  Log Analytics workspace ID. Defaults to $global:SentinelWorkspaceID.
+ .PARAMETER AppFilter
+  Filter by application ID or display name, matching the sign-in application or resource.
+
+ .EXAMPLE
+  Get-SentinelDeviceInfo -DeviceId '00000000-0000-0000-0000-000000000001' -Duration '7d' -SimplifiedQuery
+
+  Retrieves a reduced view of sign-ins associated with the device.
+ .EXAMPLE
+  Get-SentinelDeviceInfo -DeviceId '00000000-0000-0000-0000-000000000001' -ShowUniqueIPs
+
+  Summarizes IP addresses in matching sign-ins.
+ .OUTPUTS
+  Sign-in records or aggregated device or IP address records.
+ #>
  [CmdletBinding()]
  Param (
   [Parameter(Mandatory = $true)][Alias('Device')][guid]$DeviceId,
@@ -19520,7 +19675,123 @@ Function Get-SentinelDeviceInfo {
 
  Get-SentinelUserInfo @PSBoundParameters
 }
-Function Get-SentinelAppInfo { # Get App logs from Sentinel
+Function Get-SentinelAppInfo {
+ <#
+ .SYNOPSIS
+  Retrieves sign-in logs for an application from Microsoft Sentinel (Log Analytics).
+
+ .DESCRIPTION
+  Queries the SigninLogs, AADNonInteractiveUserSignInLogs, AADServicePrincipalSignInLogs and
+  AADManagedIdentitySignInLogs tables in the Sentinel workspace and returns the sign-ins where the
+  application is either the AppId or the ResourceIdentity.
+
+  The application can be provided as a GUID (faster) or as a display name. For a display name, the
+  function looks up the App Registration first and falls back to the Enterprise Application (Service Principal).
+
+  The Azure Monitor token is taken from -AzureMonitorToken, or from $global:AzureMonitorToken if not provided.
+  The workspace is taken from -WorkspaceID, or from $global:SentinelWorkspaceID if not provided.
+
+  Normal sign-in results are sorted by TimeGenerated, with a local timezone conversion.
+  The -ShowUniqueUsers, -ShowUniqueDevices and -ShowUniqueIPs switches compute their aggregation
+  server-side and return early. If combined, users take precedence over devices and IPs.
+
+ .PARAMETER App
+  The application to search for. Either the application GUID (AppId) or the display name of an
+  App Registration or Enterprise Application. This parameter is mandatory.
+
+ .PARAMETER AzureMonitorToken
+  Bearer token for the Azure Monitor / Log Analytics API. If not provided, $global:AzureMonitorToken is used.
+
+ .PARAMETER Token
+  Microsoft Graph token used to resolve the application name and, with -ShowSecretDetails, to read the app secrets.
+  If not provided, the authentication method is determined automatically.
+
+ .PARAMETER SimplifiedQuery
+  Returns a reduced set of columns (for example TimeGenerated, AppDisplayName, UserPrincipalName, IPAddress,
+  ResultSignature, ConditionalAccessStatus, DeviceDisplayName). Useful when retrieving large volumes of data.
+
+ .PARAMETER Colorize
+  Wraps ResultSignature and ConditionalAccessStatus values in ANSI colors. Conditional Access notApplied is green.
+  This is for display only and breaks filtering on those columns.
+
+ .PARAMETER ShowOnlySuccess
+  Keeps only sign-ins with ResultSignature equal to SUCCESS.
+
+ .PARAMETER ShowOnlyFailure
+  Keeps only sign-ins with ResultSignature equal to FAILURE.
+
+ .PARAMETER ConditionalAccessShowOnlySuccess
+  Keeps only sign-ins where ConditionalAccessStatus is success.
+
+ .PARAMETER ConditionalAccessIgnoreNotApplied
+  Excludes sign-ins where ConditionalAccessStatus is notApplied.
+
+ .PARAMETER ShowOnlyInteractive
+  Keeps only interactive sign-ins (the SigninLogs table) and excludes non-interactive and workload identity sign-ins.
+
+ .PARAMETER ShowSecretDetails
+  Adds SecretID and SecretDescription columns using credential key IDs and the application's secret metadata.
+  Raw and unique-summary results return before these columns are added.
+
+ .PARAMETER ShowRawResult
+  Skips JSON expansion and returns queried columns with local time columns added. SimplifiedQuery still limits
+  the columns, and Colorize still affects status values.
+
+ .PARAMETER ShowUniqueUsers
+  Returns the distinct UserDisplayName, UserPrincipalName and UserObjectId values with their usage count.
+
+ .PARAMETER ShowUniqueDevices
+  Returns the distinct devices with their connection count, operating system, browser, trust type and the
+  compliance state at the latest sign-in.
+
+ .PARAMETER ShowUniqueIPs
+  Returns the distinct IP addresses with their connection count.
+
+ .PARAMETER Duration
+  How far back to search, in the KQL ago() format, for example '12h', '1d' or '30d'. The default value is '1d'.
+  Ignored when -StartDuration is provided.
+
+ .PARAMETER StartDuration
+  Start of the search window as a date/time string, for example "2025-12-19 14:46:33". Overrides -Duration.
+
+ .PARAMETER EndDuration
+  End of the search window as a date/time string, for example "2025-12-20 14:46:33". If not provided, the current time is used.
+
+ .PARAMETER WorkspaceID
+  The Log Analytics workspace ID. If not provided, $global:SentinelWorkspaceID is used.
+
+ .EXAMPLE
+  Get-SentinelAppInfo -App 'My Application'
+
+  Returns all sign-ins for the application over the last day.
+
+ .EXAMPLE
+  $Result = Get-SentinelAppInfo -App $AppName -Duration '1d' -SimplifiedQuery -StartDuration "2025-12-19 14:46:33" -EndDuration "2025-12-20 14:46:33"
+
+  Returns the simplified sign-ins between two fixed dates.
+
+ .EXAMPLE
+  $Result = Get-SentinelAppInfo -App $AppName -Duration '30d' -ShowUniqueUsers
+
+  Returns the distinct users of the application over the last 30 days, computed server-side in Sentinel.
+
+ .EXAMPLE
+  $Result = Get-SentinelAppInfo -App $AppName -Duration '30d' -ShowUniqueDevices
+
+  Returns the distinct devices that signed in to the application over the last 30 days.
+
+ .EXAMPLE
+  $Result = Get-SentinelAppInfo -App $AppName -Duration '30d' -ShowUniqueIPs
+
+  Returns the distinct IP addresses that signed in to the application over the last 30 days.
+
+ .INPUTS
+  None. This function does not accept pipeline input.
+
+ .OUTPUTS
+  System.Management.Automation.PSObject
+  Sign-in records, or aggregated records when one of the -ShowUnique* switches is used.
+ #>
  Param (
   [Parameter(Mandatory = $true)]$App,
   $AzureMonitorToken,
@@ -19774,7 +20045,44 @@ Function Get-SentinelAppInfo { # Get App logs from Sentinel
   Write-Error "Error in $($MyInvocation.MyCommand.Name) : $_"
  }
 }
-Function Get-SentinelIPInfo { #Get logs from Sentinel filtered on IP
+Function Get-SentinelIPInfo {
+ <#
+ .SYNOPSIS
+  Retrieves Sentinel user sign-in logs for an IP address.
+
+ .DESCRIPTION
+  Queries interactive and non-interactive user sign-in logs in the Log Analytics
+  workspace for an exact IP address match. The Azure Monitor token and workspace
+  default to $global:AzureMonitorToken and $global:SentinelWorkspaceID.
+
+ .PARAMETER IPAddress
+  IPv4 or IPv6 address to search for.
+ .PARAMETER AzureMonitorToken
+  Azure Monitor token. Defaults to $global:AzureMonitorToken.
+ .PARAMETER ConditionalAccessShowOnlySuccess
+  Include only sign-ins with a successful Conditional Access status.
+ .PARAMETER ShowOnlySuccess
+  Include only sign-ins with a SUCCESS result signature.
+ .PARAMETER ShowOnlyInteractive
+  Include only interactive sign-ins from SigninLogs.
+ .PARAMETER ConditionalAccessIgnoreNotApplied
+  Exclude sign-ins whose Conditional Access status is notApplied.
+ .PARAMETER SimplifiedQuery
+  Request a reduced set of columns and omit ID fields from the output.
+ .PARAMETER ShowRawResult
+  Skip JSON expansion and return the queried columns. SimplifiedQuery still limits the columns.
+ .PARAMETER Duration
+  KQL lookback duration, such as '12h' or '30d'. Defaults to '1d'.
+ .PARAMETER WorkspaceID
+  Log Analytics workspace ID. Defaults to $global:SentinelWorkspaceID.
+
+ .EXAMPLE
+  Get-SentinelIPInfo -IPAddress '192.0.2.1' -Duration '7d' -SimplifiedQuery
+
+  Retrieves a reduced view of sign-ins from the IP address over the last seven days.
+ .OUTPUTS
+  Sign-in records.
+ #>
  Param (
   [Parameter(Mandatory = $true)][ipaddress]$IPAddress,
   $AzureMonitorToken,
@@ -19889,6 +20197,58 @@ Function Get-SentinelIPInfo { #Get logs from Sentinel filtered on IP
  }
 }
 Function Get-SentinelAuditInfo {
+ <#
+ .SYNOPSIS
+  Retrieves and analyzes Microsoft Entra audit logs from Sentinel.
+
+ .DESCRIPTION
+  Queries AuditLogs and uses IdentityInfo to resolve user initiator names. Results include
+  target information, local time and a comparison of old and new values. Filters are
+  applied in the query, while real-change filtering is applied to the returned records.
+
+ .PARAMETER Initiator
+  Text to match against the initiator name or the audit record's InitiatedBy field.
+ .PARAMETER Category
+  Text contained in the audit category.
+ .PARAMETER OperationName
+  Text contained in the audit operation name.
+ .PARAMETER TargetName
+  Text contained in the audit record's target resources.
+ .PARAMETER CorrelationId
+  Exact correlation ID to match.
+ .PARAMETER AzureMonitorToken
+  Azure Monitor token. Defaults to $global:AzureMonitorToken.
+ .PARAMETER Duration
+  KQL lookback duration, such as '12h' or '30d'. Defaults to '1d'; overridden by StartDuration.
+ .PARAMETER StartDuration
+  Start date and time of the query window; overrides Duration.
+ .PARAMETER EndDuration
+  End date and time of the query window. Defaults to the current time.
+ .PARAMETER WorkspaceID
+  Log Analytics workspace ID. Defaults to $global:SentinelWorkspaceID.
+ .PARAMETER ExcludeDefaultApps
+  Exclude the function's predefined noisy initiators, operations and services.
+ .PARAMETER DefaultFilter
+  Project a reduced set of audit columns in the query.
+ .PARAMETER OnlyRealChanges
+  Return only records with detected old-to-new value changes.
+ .PARAMETER IgnoreProperties
+  Property names ignored when comparing JSON objects. Defaults to LastAuthenticatedTimestamp,
+  OathTokenTimeDrift and TimeInterval.
+ .PARAMETER Readable
+  Select a reduced set of audit and change-detail columns for display.
+
+ .EXAMPLE
+  Get-SentinelAuditInfo -OperationName 'Update user' -Duration '7d' -Readable
+
+  Retrieves matching audit events from the past seven days.
+ .EXAMPLE
+  Get-SentinelAuditInfo -StartDuration '2025-12-19 00:00:00' -EndDuration '2025-12-20 00:00:00' -OnlyRealChanges
+
+  Returns detected changes in the specified time window.
+ .OUTPUTS
+  Audit records with initiator, target and change details.
+ #>
  [CmdletBinding()]
  Param (
   $Initiator,
@@ -20103,6 +20463,55 @@ Function Get-SentinelAuditInfo {
  }
 }
 Function Get-SentinelGraphActivityInfo {
+ <#
+ .SYNOPSIS
+  Retrieves Microsoft Graph activity logs from Sentinel.
+
+ .DESCRIPTION
+  Queries MicrosoftGraphActivityLogs with optional request and identity filters.
+  By default a built-in list of application IDs is excluded. A custom exclusion list
+  replaces that list; IncludeDefaultExcludedAppIds disables application ID exclusions.
+  UriPrefixToExtract instead returns a summary grouped by the next URI path segment.
+
+ .PARAMETER AppId
+  Text contained in the application ID.
+ .PARAMETER User
+  User object ID or user principal name. A non-GUID value is resolved to a user ID. Alias: UserId.
+ .PARAMETER RequestUri
+  Text contained in the request URI.
+ .PARAMETER IPAddress
+  Text contained in the request IP address.
+ .PARAMETER UserAgent
+  Text contained in the user agent.
+ .PARAMETER ResponseStatusCode
+  Exact HTTP response status code.
+ .PARAMETER AzureMonitorToken
+  Azure Monitor token. Defaults to $global:AzureMonitorToken.
+ .PARAMETER Duration
+  KQL lookback duration, such as '12h' or '30d'. Defaults to '1d'.
+ .PARAMETER WorkspaceID
+  Log Analytics workspace ID. Defaults to $global:SentinelWorkspaceID.
+ .PARAMETER ExcludedAppIds
+  Application IDs to exclude instead of the built-in list, unless IncludeDefaultExcludedAppIds is set.
+ .PARAMETER IncludeDefaultExcludedAppIds
+  Disable the application ID exclusion filter, including a supplied ExcludedAppIds list.
+ .PARAMETER DefaultFilter
+  Project a reduced set of request columns.
+ .PARAMETER UriPrefixToExtract
+  Restrict requests to this URI prefix and summarize by the next path segment, including
+  request counts, first and last seen times, and up to 20 sample URIs per segment.
+
+ .EXAMPLE
+  Get-SentinelGraphActivityInfo -User 'user@example.com' -Duration '7d' -DefaultFilter
+
+  Retrieves a reduced view of the user's Graph requests.
+ .EXAMPLE
+  Get-SentinelGraphActivityInfo -UriPrefixToExtract 'https://graph.microsoft.com/v1.0/users/' -Duration '30d'
+
+  Summarizes requests by the user path segment following the prefix.
+ .OUTPUTS
+  Graph activity records or URI-segment summaries.
+ #>
  [CmdletBinding()]
  Param (
   $AppId,
@@ -20222,6 +20631,36 @@ Function Get-SentinelGraphActivityInfo {
  Get-AzureLogAnalyticsRequest -WorkspaceID $WorkspaceID -Query $Query -Token $AzureMonitorToken
 }
 Function Get-SentinelAppLastLogin {
+ <#
+ .SYNOPSIS
+  Summarizes the latest successful application sign-in for each user or service principal.
+
+ .DESCRIPTION
+  Retrieves successful application sign-ins from Sentinel and groups them by user principal
+  name, or by service principal name when no user principal name is present. It adds a
+  user classification from the supplied directory data and sorts by connection count.
+  The Azure Monitor token is obtained from $global:AzureMonitorToken by Get-SentinelAppInfo.
+
+ .PARAMETER App
+  Application ID or display name to search for.
+ .PARAMETER AllUserInfo
+  User records containing UserPrincipalName and the property specified by ParameterToCheck.
+ .PARAMETER ParameterToCheck
+  Name of the property in AllUserInfo to use as the returned UserType. Unmatched users are Unknown.
+ .PARAMETER Token
+  Token for application lookup; otherwise the configured authentication method is used.
+ .PARAMETER Duration
+  KQL lookback duration, such as '7d' or '30d'. Defaults to '30d'.
+ .PARAMETER WorkspaceID
+  Log Analytics workspace ID. Defaults to $global:SentinelWorkspaceID.
+
+ .EXAMPLE
+  Get-SentinelAppLastLogin -App 'My Application' -AllUserInfo $Users -ParameterToCheck 'UserType' -Duration '30d'
+
+  Summarizes successful sign-ins and classifies users using the UserType property in $Users.
+ .OUTPUTS
+  Objects containing UserDisplayName, UserPrincipalName, ConnectionCount, LastLogin and UserType.
+ #>
  [CmdletBinding()]
  param (
   [Parameter(Mandatory = $true)]$App,
