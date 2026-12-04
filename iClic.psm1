@@ -14718,7 +14718,7 @@ Function Set-AzureServicePrincipalAssignementRequired { # Set the Checkbox on en
 Function Set-AzureServicePrincipalCustomSecurityAttribute { # Set Custom Security Attribute on enterprise app
  [CmdletBinding()]
  Param (
-  [Parameter(Mandatory=$true)]$ServicePrincipalID,
+  [Parameter(Mandatory=$true)][Alias("principalId","principalName","ServicePrincipalID")][string]$Application, # GUID, AppID, ObjectID, or Display Name
   [Parameter(Mandatory=$true)]$AttributeName,
   [Parameter(Mandatory=$true)]$AttributeValue,
   [Parameter(Mandatory=$true)]$AttributeSetName,
@@ -14728,7 +14728,10 @@ Function Set-AzureServicePrincipalCustomSecurityAttribute { # Set Custom Securit
  Try {
   $authDetails = Get-AuthMethod -BoundParameters $PSBoundParameters -PassedToken $Token -TokenOnly
 
-  $graphUrl = "https://graph.microsoft.com/v1.0/servicePrincipals/$ServicePrincipalID"
+  $AppInfo = Get-AzureServicePrincipal -Token $authDetails.Token -Application $Application -ErrorAction Stop
+  if (! $AppInfo.ID) { Throw "Service Principal not found with Application : $Application" }
+
+  $graphUrl = "https://graph.microsoft.com/v1.0/servicePrincipals/$($AppInfo.ID)"
 
   $payload = @{
    customSecurityAttributes = @{
