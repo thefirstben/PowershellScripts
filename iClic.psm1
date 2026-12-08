@@ -19231,7 +19231,8 @@ Function Get-SentinelUserInfo {
  .PARAMETER SimplifiedQuery
   Request a reduced set of columns and omit ID fields from the output.
  .PARAMETER IncludeMFARequirement
-  Include status additional details as MFARequirement in a simplified query.
+  Include status additional details as MFARequirement and authentication methods as
+  MFAMethodUsed in a simplified query. Distinct methods are separated by semicolons.
  .PARAMETER ShowOnlyMFA
   Include only sign-ins with non-empty MFA details.
  .PARAMETER AppFilter
@@ -19492,13 +19493,21 @@ Function Get-SentinelUserInfo {
 
   # Get Simplified Answer, important when looking for much data to avoid getting blocked by API
   if ($SimplifiedQuery) {
+   if ($IncludeMFARequirement) {
+    $QueryStart += '
+ | mv-apply auth = parse_json(AuthenticationDetails) on (
+  where isnotempty(tostring(auth.authenticationMethod))
+  | summarize AuthenticationMethods = make_set(tostring(auth.authenticationMethod))
+ )
+'
+   }
    $QueryStart += '| project TimeGenerated,AppDisplayName,AppId,ResourceDisplayName,ResourceServicePrincipalId,UserDisplayName,UserId,UserPrincipalName,
    IPAddress,AuthenticationRequirement,Category,ResultSignature,ResultType,ConditionalAccessStatus, ClientAppUsed, AuthenticationProtocol,
    ResultDescription,DeviceDisplayName = UnifiedDeviceDetailSTRING.displayName,
    DeviceOS = UnifiedDeviceDetailSTRING.operatingSystem,DeviceBrowser = UnifiedDeviceDetailSTRING.browser,DeviceTrust = UnifiedDeviceDetailSTRING.trustType,
    Conditional_Access_Success, Conditional_Access_Failure'
   if ($IncludeMFARequirement) {
-   $QueryStart += ', MFARequirement = tostring(UnifiedStatusSTRING.additionalDetails) '
+   $QueryStart += ', MFARequirement = tostring(UnifiedStatusSTRING.additionalDetails), MFAMethodUsed = strcat_array(AuthenticationMethods, ";") '
   }
   }
 
@@ -19604,7 +19613,8 @@ Function Get-SentinelDeviceInfo {
  .PARAMETER SimplifiedQuery
   Request a reduced set of columns and omit ID fields from the output.
  .PARAMETER IncludeMFARequirement
-  Include status additional details as MFARequirement in a simplified query.
+  Include status additional details as MFARequirement and authentication methods as
+  MFAMethodUsed in a simplified query. Distinct methods are separated by semicolons.
  .PARAMETER ShowRawResult
   Skip JSON expansion and return the queried columns with local time.
  .PARAMETER ShowUniqueDevices
