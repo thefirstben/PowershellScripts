@@ -17267,15 +17267,14 @@ Function Get-AzureADUserStartingWith { # Get all AAD Users starting with somethi
     az ad user list --query '[].{objectId:id,displayName:displayName,userPrincipalName:userPrincipalName,mail:mail}' --filter "startswith($Type, `'$SearchValue`')" -o json --only-show-errors | ConvertFrom-Json
    }
  } catch {
-  $Exception = $($Error[0])
-  if ($Exception.ErrorDetails.message) {
-   $StatusCode = ($Exception.ErrorDetails.message | ConvertFrom-json).error.code
-   $StatusMessage = ($Exception.ErrorDetails.message | ConvertFrom-json).error.message
+  if ($_.ErrorDetails.Message) {
+   $StatusCode = ($_.ErrorDetails.Message | ConvertFrom-Json).error.code
+   $StatusMessage = ($_.ErrorDetails.Message | ConvertFrom-Json).error.message
    $ErrorMessage = "$StatusCode | $StatusMessage"
   } else {
-   $ErrorMessage = $Exception
+   $ErrorMessage = $_.Exception.Message
   }
-  if (! $HideError ) { Write-Error -Message "Error searching for user $UPN ($ErrorMessage))" }
+  if (! $HideError ) { Write-Error -Message "Error searching for user $SearchValue ($ErrorMessage)" }
  }
 }
 Function Get-AzureADUserCustomAttributes { # Show user information From O365
