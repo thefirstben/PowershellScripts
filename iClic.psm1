@@ -18206,6 +18206,59 @@ Function Get-SharepointSiteAppPermission { # List App Registration(s) permission
   Write-Error "Error in $($MyInvocation.MyCommand.Name) : $_"
  }
 }
+Function Send-SharepointFile { # Upload a local file to a SharePoint document library using Microsoft Graph
+ <#
+ .SYNOPSIS
+  Uploads or replaces a file in a SharePoint document library.
+ .DESCRIPTION
+  LibraryURL is the URL of the library root, not an AllItems.aspx URL. FolderPath
+  is relative to that library and uses forward slashes. The folder must exist.
+  The single-request upload supports files up to 250 MB and returns the driveItem.
+ .EXAMPLE
+  Send-SharepointFile -LibraryURL "https://contoso.sharepoint.com/sites/Team/Shared Documents" -FolderPath "Reports/Monthly" -FilePath "C:\Reports\report.csv" -Token $Token
+ #>
+ [CmdletBinding()]
+ Param (
+  [Parameter(Mandatory = $true)][string]$LibraryURL,
+  [Parameter(Mandatory = $true)][string]$FilePath,
+  [string]$FolderPath,
+  [string]$ContentType = "application/octet-stream",
+  $Token
+ )
+
+ $authDetails = Get-AuthMethod -BoundParameters $PSBoundParameters -PassedToken $Token -TokenOnly
+ $libraryUri = [Uri]$LibraryURL
+ if (-not $libraryUri.IsAbsoluteUri -or $libraryUri.Scheme -ne "https" -or $libraryUri.Query -or $libraryUri.Fragment) {
+  throw "LibraryURL must be an absolute HTTPS URL to the document library root, without a query or fragment."
+ }
+ $file = Get-Item -LiteralPath $FilePath -ErrorAction Stop
+ if ($file.PSIsContainer) { throw "FilePath must refer to a file, not a directory." }
+ if ($file.Length -gt 250MB) { throw "The file exceeds the 250 MB limit for a single Microsoft Graph upload." }
+ $pathParts = @()
+ if ($FolderPath -and $FolderPath.Trim('/')) {
+  $pathParts = @($FolderPath.Trim('/') -split '/')
+  if ($pathParts -contains '' -or $pathParts -contains '.' -or $pathParts -contains '..') {
+   throw "FolderPath must not contain empty, '.' or '..' path segments."
+  }
+ }
+
+ $site = Get-SharepointSiteID -SiteURL $LibraryURL -Token $authDetails.Token -ErrorAction Stop
+ if (-not $site.id) { throw "Microsoft Graph did not return a SharePoint site ID." }
+ $encodedSiteId = [Uri]::EscapeDataString($site.id)
+ $libraryPath = [Uri]::UnescapeDataString($libraryUri.AbsolutePath).TrimEnd('/')
+ $drive = Get-AzureGraph -Token $authDetails.Token -GraphRequest "https://graph.microsoft.com/v1.0/sites/$encodedSiteId/drives" -ErrorAction Stop |
+  Where-Object {
+   $_.webUrl -and ([Uri]$_.webUrl).Host -eq $libraryUri.Host -and
+   [Uri]::UnescapeDataString(([Uri]$_.webUrl).AbsolutePath).TrimEnd('/') -eq $libraryPath
+  } | Select-Object -First 1
+ if (-not $drive.id) { throw "SharePoint document library '$LibraryURL' was not found." }
+
+ $encodedPath = (($pathParts + $file.Name) | ForEach-Object { [Uri]::EscapeDataString($_) }) -join '/'
+ $encodedDriveId = [Uri]::EscapeDataString($drive.id)
+ $uploadUri = "https://graph.microsoft.com/v1.0/drives/$encodedDriveId/root:/${encodedPath}:/content"
+ $headers = @{ Authorization = $authDetails.Header.Authorization }
+ Invoke-RestMethod -Method Put -Uri $uploadUri -Headers $headers -ContentType $ContentType -InFile $file.FullName -ErrorAction Stop
+}
 
 #endregion SECTION : Sharepoint Scripts
 #region SECTION : API Call Management
