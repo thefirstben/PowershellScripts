@@ -8811,6 +8811,7 @@ Function Get-UptimePerso { # Show machine uptime, works with any OS and works re
  }
  return $returnmessage
 }
+
 #endregion SECTION : Misc Functions
 #endregion SECTION : Misc Functions
 #region SECTION : Non standard verbs
@@ -9233,6 +9234,7 @@ Function MassCheckSecurityPolicy { # Mass Check Local Security Policy on servers
  }
  Return $Result
 }
+
 #endregion SECTION : Security (Check Admin Mods)
 #region SECTION : Certificates
 
@@ -9249,7 +9251,7 @@ Function Get-LocalCertificate { # Print all local certificates
    Issuer,NotAfter,@{N="Template";E={($_.Extensions | Where-Object {$_.oid.Friendlyname -match "Certificate Template Information"}).Format(0) -replace "(.+)?=(.+)\((.+)?", '$2'}}
  }
 }
-Function Get-EncryptionCertificate { # Retrive certificat that can be used for document encryption
+Function Get-EncryptionCertificate { # Retreive certificat that can be used for document encryption
  $Certificate=Get-ChildItem CERT:\CurrentUser\My | Select-Object Thumbprint,HasPrivateKey,Issuer,NotAfter,
  @{Name="Name";Expression={$_.Subject -replace "^CN=|^E=|,.*$"}},
  @{Name="KeyUsage";Expression={($_.EnhancedKeyUsageList -split "," -replace "\(.*\)|{|}","").trim() -join ","}},
@@ -9257,6 +9259,7 @@ Function Get-EncryptionCertificate { # Retrive certificat that can be used for d
   | Where-Object {$_.KeyUsage -like '*Document Encryption*'} | Sort-Object NotAfter | Select-Object -Last 1
  return $Certificate
 }
+
 #endregion SECTION : Certificates
 #region SECTION : VPN (OnPrem)
 
@@ -18203,6 +18206,7 @@ Function Get-SharepointSiteAppPermission { # List App Registration(s) permission
   Write-Error "Error in $($MyInvocation.MyCommand.Name) : $_"
  }
 }
+
 #endregion SECTION : Sharepoint Scripts
 #region SECTION : API Call Management
 
