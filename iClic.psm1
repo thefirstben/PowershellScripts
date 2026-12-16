@@ -18483,6 +18483,69 @@ Function Get-AzureConditionalAccessLocations { # Get all conditional Access Poli
   Write-Error "Error in $($MyInvocation.MyCommand.Name) : $_"
  }
 }
+Function Add-AzureConditionalAccessLocations { # Add IP ranges to an existing IP Named Location (by Name or ID), IP or IP_List (from object)
+ [CmdletBinding()]
+ Param (
+  [Parameter(Mandatory=$true)]$NamedLocation,
+  [string[]]$IP,
+  [Parameter(ValueFromPipelineByPropertyName=$true)][Alias('IP_Range')][string[]]$IP_List, # IPs separated by ';' or ',' (as returned by Get-AzureConditionalAccessLocations)
+  $Token
+ )
+ Process {
+  Try {
+   $authDetails = Get-AuthMethod -BoundParameters $PSBoundParameters -PassedToken $Token -TokenOnly
+   $LocationUrl = "https://graph.microsoft.com/v1.0/identity/conditionalAccess/namedLocations"
+
+   $RequestedRanges = @(@($IP) + @($IP_List) | ForEach-Object { $_ -split '[;,]' }) | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Sort-Object -Unique
+   if (-not $RequestedRanges) { throw "No IP or IP_List value provided." }
+
+   # Validate each entry and normalize to CIDR (single IPs get /32 or /128)
+   $NormalizedRanges = foreach ($Range in $RequestedRanges) {
+    $Address, $Prefix = $Range -split '/', 2
+    $ParsedIP = $null
+    if (-not [System.Net.IPAddress]::TryParse($Address, [ref]$ParsedIP)) { throw "Invalid IP address [$Range]" }
+    $MaxPrefix = if ($ParsedIP.AddressFamily -eq 'InterNetworkV6') { 128 } else { 32 }
+    $PrefixValue = if ($Prefix) { $Prefix } else { $MaxPrefix }
+    if ($PrefixValue -notmatch '^\d+$' -or [int]$PrefixValue -gt $MaxPrefix) { throw "Invalid CIDR range [$Range]" }
+    "$Address/$PrefixValue"
+   }
+
+   if (Assert-IsGUID -Value $NamedLocation) {
+    $Location = Invoke-RestMethod -Method GET -Uri "$LocationUrl/$NamedLocation" -Headers $authDetails.Header
+   } else {
+    $Found = @(Get-AzureGraph -Token $authDetails.Token -GraphRequest "$LocationUrl`?`$filter=displayName eq '$NamedLocation'" -ErrorAction Stop)
+    if ($Found.Count -gt 1) { throw "More than one Named Location found with name '$NamedLocation'. Please specify by ID." }
+    if ($Found.Count -eq 0) { throw "No Named Location found with name '$NamedLocation'." }
+    $Location = $Found[0]
+   }
+
+   if ($Location.'@odata.type' -ne '#microsoft.graph.ipNamedLocation') { throw "Named Location '$($Location.displayName)' is not an IP Named Location." }
+
+   $ExistingRanges = @($Location.iPRanges)
+   $RangesToAdd = @($NormalizedRanges | Where-Object { $_ -notin $ExistingRanges.cidrAddress })
+   if (-not $RangesToAdd) {
+    Write-Host "All IP ranges already exist in Named Location '$($Location.displayName)'. Nothing to add." -ForegroundColor Yellow
+    return
+   }
+
+   $NewRanges = foreach ($Range in $RangesToAdd) {
+    @{ '@odata.type' = $(if ($Range -match ':') { '#microsoft.graph.iPv6CidrRange' } else { '#microsoft.graph.iPv4CidrRange' }); cidrAddress = $Range }
+   }
+
+   # PATCH replaces the whole iPRanges collection, so existing ranges must be sent back along with the new ones
+   $Body = @{
+    '@odata.type' = '#microsoft.graph.ipNamedLocation'
+    iPRanges = @($ExistingRanges) + @($NewRanges)
+   } | ConvertTo-Json -Depth 10
+
+   Invoke-RestMethod -Method PATCH -Uri "$LocationUrl/$($Location.id)" -Headers $authDetails.Header -Body $Body -ContentType "application/json" | Out-Null
+   Write-Host "Added $($RangesToAdd.Count) IP range(s) to Named Location '$($Location.displayName)': $($RangesToAdd -join ';')" -ForegroundColor Green
+
+  } Catch {
+   Write-Error "Error in $($MyInvocation.MyCommand.Name) : $_"
+  }
+ }
+}
 Function Get-AzureConditionalAccessPolicies { # Get all conditional Access Policies with details of Users/Groups/Apps and more
  [CmdletBinding()]
  Param (
