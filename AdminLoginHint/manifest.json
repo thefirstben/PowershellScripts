@@ -1,0 +1,17 @@
+{
+ "manifest_version": 3,
+ "name": "Edge Profile Login Hint",
+ "version": "1.1.0",
+ "description": "Automatically injects the active Edge profile UPN as login_hint on Microsoft login requests.",
+ "permissions": [
+  "declarativeNetRequest",
+  "identity",
+  "identity.email"
+ ],
+ "host_permissions": [
+  "*://login.microsoftonline.com/*"
+ ],
+ "background": {
+  "service_worker": "background.js"
+ }
+}
