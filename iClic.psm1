@@ -19350,10 +19350,16 @@ Function Get-SentinelUserInfo {
  .PARAMETER SimplifiedQuery
   Request a reduced set of columns and omit ID fields from the output.
  .PARAMETER IncludeMFARequirement
-  Include status additional details as MFARequirement and authentication methods as
-  MFAMethodUsed in a simplified query. Distinct methods are separated by semicolons.
+  Include successful named authentication methods, including Password, as MFAMethodUsed
+  in a simplified query. Token reuse, satisfaction-only and skipped steps are excluded.
+  Steps with empty result details are included; this does not prove a fresh user prompt.
+  Non-empty authenticationMethodDetail is appended in brackets.
+  Distinct method/detail combinations are separated by semicolons; no matching steps produces an empty value.
+  AuthenticationRequirement is already included in simplified output; the switch name is retained for compatibility.
  .PARAMETER ShowOnlyMFA
-  Include only sign-ins with non-empty MFA details.
+  Include only sign-ins containing a successful named authentication step, including Password,
+  excluding token reuse, satisfaction-only and skipped steps. Empty result details are allowed.
+  Other authentication steps remain in the output. This does not prove a fresh MFA prompt.
  .PARAMETER AppFilter
   Filter by application ID or display name, matching the sign-in application or resource.
  .PARAMETER ShowUniqueDevices
@@ -19416,7 +19422,7 @@ Function Get-SentinelUserInfo {
   [switch]$ConditionalAccessIgnoreNotApplied,
   [switch]$SimplifiedQuery,
   [switch]$IncludeMFARequirement,
-  [switch]$ShowOnlyMFA, # Server-side filter: only sign-ins having MfaDetail (MFA really triggered)
+  [switch]$ShowOnlyMFA,
   $AppFilter,
   [switch]$ShowUniqueDevices,
   [switch]$ShowUniqueIPs,
@@ -19532,7 +19538,21 @@ Function Get-SentinelUserInfo {
   if ($ShowOnlySuccess) { $QueryStart += '| where ResultSignature == "SUCCESS"' }
   if ($ShowOnlyInteractive) { $QueryStart += '| where Type == "SigninLogs"' }
   if ($ShowOnlyFailures) { $QueryStart += '| where ResultSignature == "FAILURE"' }
-  if ($ShowOnlyMFA) { $QueryStart += '| where array_length(bag_keys(coalesce(MfaDetail_dynamic, parse_json(MfaDetail_string)))) > 0 ' } # Only sign-ins where MFA was really performed (non-empty MfaDetail)
+  $AuthenticationStepFilter = 'where isnotempty(tostring(auth.authenticationMethod))
+   and tobool(auth.succeeded) == true
+   and tostring(auth.authenticationMethod) !in~ ("Previously satisfied", "Satisfied by token")
+   and tostring(auth.authenticationStepResultDetail) !contains "satisfied by"
+   and tostring(auth.authenticationStepResultDetail) !contains "skipped"'
+  if ($ShowOnlyMFA) {
+   $QueryStart += '
+ | mv-apply auth = parse_json(AuthenticationDetails) on (
+  '+$AuthenticationStepFilter+'
+  | summarize AuthenticationStepCount = count()
+ )
+ | where AuthenticationStepCount > 0
+ | project-away AuthenticationStepCount
+ '
+  }
   if ($ResultTypeExclusion) { $QueryStart += '| where ResultType !in (' + ($ResultTypeExclusion -join ',') + ')' }
   if ($ResultTypeInclusion) { $QueryStart += '| where ResultType in (' + ($ResultTypeInclusion -join ',') + ')' }
 
@@ -19615,8 +19635,10 @@ Function Get-SentinelUserInfo {
    if ($IncludeMFARequirement) {
     $QueryStart += '
  | mv-apply auth = parse_json(AuthenticationDetails) on (
-  where isnotempty(tostring(auth.authenticationMethod))
-  | summarize AuthenticationMethods = make_set(tostring(auth.authenticationMethod))
+  '+$AuthenticationStepFilter+'
+  | extend UsedMethod = strcat(tostring(auth.authenticationMethod),
+   iff(isnotempty(tostring(auth.authenticationMethodDetail)), strcat(" [", tostring(auth.authenticationMethodDetail), "]"), ""))
+  | summarize AuthenticationMethods = make_set(UsedMethod)
  )
 '
    }
@@ -19626,7 +19648,7 @@ Function Get-SentinelUserInfo {
    DeviceOS = UnifiedDeviceDetailSTRING.operatingSystem,DeviceBrowser = UnifiedDeviceDetailSTRING.browser,DeviceTrust = UnifiedDeviceDetailSTRING.trustType,
    Conditional_Access_Success, Conditional_Access_Failure'
   if ($IncludeMFARequirement) {
-   $QueryStart += ', MFARequirement = tostring(UnifiedStatusSTRING.additionalDetails), MFAMethodUsed = strcat_array(AuthenticationMethods, ";") '
+   $QueryStart += ', MFAMethodUsed = strcat_array(AuthenticationMethods, ";") '
   }
   }
 
@@ -19732,8 +19754,12 @@ Function Get-SentinelDeviceInfo {
  .PARAMETER SimplifiedQuery
   Request a reduced set of columns and omit ID fields from the output.
  .PARAMETER IncludeMFARequirement
-  Include status additional details as MFARequirement and authentication methods as
-  MFAMethodUsed in a simplified query. Distinct methods are separated by semicolons.
+  Include successful named authentication methods, including Password, as MFAMethodUsed
+  in a simplified query. Token reuse, satisfaction-only and skipped steps are excluded.
+  Steps with empty result details are included; this does not prove a fresh user prompt.
+  Non-empty authenticationMethodDetail is appended in brackets.
+  Distinct method/detail combinations are separated by semicolons; no matching steps produces an empty value.
+  AuthenticationRequirement is already included in simplified output; the switch name is retained for compatibility.
  .PARAMETER ShowRawResult
   Skip JSON expansion and return the queried columns with local time.
  .PARAMETER ShowUniqueDevices
@@ -19747,7 +19773,9 @@ Function Get-SentinelDeviceInfo {
  .PARAMETER HidePrivateData
   Remove IPAddress from normal results. Unique summaries return before this option is applied.
  .PARAMETER ShowOnlyMFA
-  Include only sign-ins with non-empty MFA details.
+  Include only sign-ins containing a successful named authentication step, including Password,
+  excluding token reuse, satisfaction-only and skipped steps. Empty result details are allowed.
+  Other authentication steps remain in the output. This does not prove a fresh MFA prompt.
  .PARAMETER Token
   Token used for application name lookup; otherwise the configured authentication method is used.
  .PARAMETER ResultTypeExclusion
