@@ -11163,7 +11163,82 @@ Function Get-AzureRBACRights { # Get permissions via Graph only request
   Write-Error $_
  }
 }
-Function Add-AzureRBACRights { # Add Azure RBAC permissions
+Function Add-AzureRBACRights {
+ <#
+ .SYNOPSIS
+  Assigns an Azure RBAC role at a specified scope.
+
+ .DESCRIPTION
+  Creates an active role assignment by default, or an eligible assignment with -Eligible.
+  Assignments default to a duration of P365D (365 days). Azure role management policies
+  may require a shorter duration, a justification, or other restrictions. Provide
+  -Description as the justification for scheduled assignments when required.
+
+  Exactly one scope parameter is required. Scheduled assignments use an Azure role
+  assignment or eligibility schedule request. An active -Permanent assignment without
+  -StartDateTime uses a regular role assignment instead.
+
+ .PARAMETER Id
+  Principal object ID. A display name can also be resolved for Group, ForeignGroup,
+  or ServicePrincipal; users must be specified by object ID.
+ .PARAMETER ID_Type
+  Principal type: Group, ServicePrincipal, User, or ForeignGroup.
+ .PARAMETER Role
+  Role name, such as Contributor, or a full subscription-scoped role definition ID.
+ .PARAMETER ManagementGroupID
+  Management group ID to use as the assignment scope.
+ .PARAMETER Subscription
+  Subscription to resolve and use as the assignment scope.
+ .PARAMETER ResourceGroup
+  Resource group name to resolve and use as the assignment scope.
+ .PARAMETER Resource
+  Resource name to resolve and use as the assignment scope.
+ .PARAMETER Container
+  Blob container name within the storage account specified by -Resource.
+ .PARAMETER FullScope
+  Full Azure resource scope path. Alias: Scope.
+ .PARAMETER Description
+  Description for a regular assignment, or justification for a scheduled assignment.
+  Supply this when the applicable role policy requires justification.
+ .PARAMETER Condition
+  Azure attribute-based access control (ABAC) condition for the assignment.
+ .PARAMETER ConditionVersion
+  Version of the ABAC condition. Defaults to 2.0.
+ .PARAMETER AzureToken
+  Azure Resource Manager token. Defaults to $global:AzureToken, then
+  $global:Tokens.AzureToken.
+ .PARAMETER UserToken
+  Microsoft Graph token. Defaults to $global:Token, then $global:Tokens.UserToken.
+ .PARAMETER APIVersion
+  Azure API version for role definition lookup and regular assignments. Defaults to 2022-04-01.
+ .PARAMETER Eligible
+  Create an eligible assignment rather than an active assignment.
+ .PARAMETER StartDateTime
+  Start date and time for a scheduled assignment. Defaults to the current UTC time.
+ .PARAMETER EndDateTime
+  End date and time for a scheduled assignment. It must be in the future and after the
+  start time. Cannot be combined with -Duration or -Permanent.
+ .PARAMETER Duration
+  ISO 8601 duration for a scheduled assignment. Defaults to P365D (365 days).
+  Examples: PT8H (8 hours), P1D (1 day), P30D (30 days). P denotes the period,
+  and T introduces time units. The requested duration must comply with the applicable
+  role policy. Cannot be combined with -EndDateTime or -Permanent.
+ .PARAMETER Permanent
+  Request an assignment without expiration, subject to the applicable role policy.
+  Cannot be combined with -EndDateTime or -Duration.
+ .PARAMETER PIMAPIVersion
+  Azure API version for scheduled assignment requests. Defaults to 2020-10-01.
+
+ .EXAMPLE
+  Add-AzureRBACRights -ResourceGroup 'rg-example' -Id 'Example-Admins' -ID_Type Group -Role Contributor -Duration 'PT8H' -Description 'Temporary administrative access'
+
+  Requests an active eight-hour assignment with a justification. The duration and
+  justification must meet the role policy for the scope.
+ .EXAMPLE
+  Add-AzureRBACRights -FullScope '/subscriptions/00000000-0000-0000-0000-000000000001' -Id '00000000-0000-0000-0000-000000000002' -ID_Type User -Role Reader -Eligible -Duration 'P30D' -Description 'Eligible access for support'
+
+  Requests an eligible 30-day assignment for a user, subject to the role policy.
+ #>
   [CmdletBinding(DefaultParameterSetName = 'FullResourceScope')]
   Param (
   [parameter(Mandatory = $true)][String]$Id, # Changed to String to handle input flexibility
