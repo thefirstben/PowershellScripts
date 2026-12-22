@@ -19237,6 +19237,7 @@ Function Remove-AzureAccessPackageAssignment { # Mass-remove Access Package assi
   Write-Error "Error in $($MyInvocation.MyCommand.Name) : $_"
  }
 }
+
 #endregion SECTION : Access Packages
 #region SECTION : Log Analytics
 
@@ -19863,6 +19864,7 @@ Function Get-SentinelAppInfo {
   Normal sign-in results are sorted by TimeGenerated, with a local timezone conversion.
   The -ShowUniqueUsers, -ShowUniqueDevices and -ShowUniqueIPs switches compute their aggregation
   server-side and return early. If combined, users take precedence over devices and IPs.
+  -ShowLastSecretUsage takes precedence over these summaries and normal output options.
 
  .PARAMETER App
   The application to search for. Either the application GUID (AppId) or the display name of an
@@ -19872,7 +19874,8 @@ Function Get-SentinelAppInfo {
   Bearer token for the Azure Monitor / Log Analytics API. If not provided, $global:AzureMonitorToken is used.
 
  .PARAMETER Token
-  Microsoft Graph token used to resolve the application name and, with -ShowSecretDetails, to read the app secrets.
+  Microsoft Graph token used to resolve the application name and, with -ShowSecretDetails or
+  -ShowLastSecretUsage, to read the app credentials.
   If not provided, the authentication method is determined automatically.
 
  .PARAMETER SimplifiedQuery
@@ -19882,6 +19885,9 @@ Function Get-SentinelAppInfo {
  .PARAMETER Colorize
   Wraps ResultSignature and ConditionalAccessStatus values in ANSI colors. Conditional Access notApplied is green.
   This is for display only and breaks filtering on those columns.
+
+ .PARAMETER Readable
+  Enables both SimplifiedQuery and Colorize.
 
  .PARAMETER ShowOnlySuccess
   Keeps only sign-ins with ResultSignature equal to SUCCESS.
@@ -19901,6 +19907,13 @@ Function Get-SentinelAppInfo {
  .PARAMETER ShowSecretDetails
   Adds SecretID and SecretDescription columns using credential key IDs and the application's secret metadata.
   Raw and unique-summary results return before these columns are added.
+
+ .PARAMETER ShowLastSecretUsage
+  Summarizes sign-ins by credential key ID for the requested signing-in application, with a count and
+  latest local timestamp within the selected time window. Credentials can include certificates as well
+  as client secrets. Records without a credential key ID are grouped together with an empty SecretID;
+  this does not necessarily mean no credential was used. Missing credential descriptions are empty.
+  Existing sign-in filters apply, including failed sign-ins unless filtered out; only recorded usage is returned.
 
  .PARAMETER ShowRawResult
   Skips JSON expansion and returns queried columns with local time columns added. SimplifiedQuery still limits
@@ -19954,6 +19967,11 @@ Function Get-SentinelAppInfo {
 
   Returns the distinct IP addresses that signed in to the application over the last 30 days.
 
+ .EXAMPLE
+  Get-SentinelAppInfo -App $AppName -Duration '30d' -ShowLastSecretUsage
+
+  Returns the latest sign-in and usage count per credential key ID over the last 30 days.
+
  .INPUTS
   None. This function does not accept pipeline input.
 
@@ -19967,6 +19985,7 @@ Function Get-SentinelAppInfo {
   $Token,
   [switch]$SimplifiedQuery,
   [switch]$Colorize, # Wraps values in ANSI colors (display only, breaks filtering on those columns)
+  [switch]$Readable, # Same as -SimplifiedQuery -Colorize
   [switch]$ShowOnlySuccess,
   [switch]$ShowOnlyFailure,
   [switch]$ConditionalAccessShowOnlySuccess,
@@ -19980,13 +19999,16 @@ Function Get-SentinelAppInfo {
   $Duration = '1d',
   $StartDuration,
   $EndDuration,
-  $WorkspaceID
+  $WorkspaceID,
+  [switch]$ShowLastSecretUsage
  )
   # Example : $Result = get-sentinelappInfo -App $AppName -Duration '1d' -SimplifiedQuery -StartDuration "2025-12-19 14:46:33" -EndDuration "2025-12-20 14:46:33"
   # Example : $Result = get-sentinelappInfo -App $AppName -Duration '30d' -ShowUniqueUsers # Returns distinct UserDisplayName+UserPrincipalName, computed server-side (Sentinel) instead of client-side
   # Example : $Result = get-sentinelappInfo -App $AppName -Duration '30d' -ShowUniqueDevices # Returns distinct devices, connection counts and compliance at the latest sign-in
   # Example : $Result = get-sentinelappInfo -App $AppName -Duration '30d' -ShowUniqueIPs # Returns distinct IPs and connection counts
   try {
+
+  if ($Readable) { $SimplifiedQuery = [switch]$true; $Colorize = [switch]$true }
 
   Write-Verbose "Getting WorkspaceID"
   if (! $WorkspaceID) { $WorkspaceID = $global:SentinelWorkspaceID }
@@ -20008,12 +20030,16 @@ Function Get-SentinelAppInfo {
    $AppID = $App
   }
 
-  if ($ShowSecretDetails) {
+  if ($ShowSecretDetails -or $ShowLastSecretUsage) {
    if (! $authDetails) {
     Write-Verbose "Getting App Token"
     $authDetails = Get-AuthMethod -BoundParameters $PSBoundParameters -PassedToken $Token
    }
-  $SecretsInfo = Get-AzureAppRegistrationSecrets -Application $AppID -Token $authDetails.Token
+   if ($ShowLastSecretUsage) {
+    $SecretsInfo = Get-AzureAppRegistrationSecrets -Application $AppID -Token $authDetails.Token -ErrorAction Stop
+   } else {
+    $SecretsInfo = Get-AzureAppRegistrationSecrets -Application $AppID -Token $authDetails.Token
+   }
    $SecretsInfoHash = $SecretsInfo.Secrets | Where-Object KeyId | Group-Object -Property KeyId -AsHashTable
   }
 
@@ -20061,6 +20087,29 @@ Function Get-SentinelAppInfo {
   if ($ShowOnlySuccess) { $QueryStart += '| where ResultSignature =~ "SUCCESS"' }
   if ($ShowOnlyFailure) { $QueryStart += '| where ResultSignature =~ "FAILURE"' }
   if ($ShowOnlyInteractive) { $QueryStart += '| where Type == "SigninLogs"' }
+
+  if ($ShowLastSecretUsage) {
+   $Query = $QueryStart + '| where AppId =~ "'+$AppID+'"
+ | extend SecretID = tostring(column_ifexists("ServicePrincipalCredentialKeyId", "")), SignInAppDisplayName = coalesce(column_ifexists("AppDisplayName", ""), column_ifexists("ServicePrincipalName", ""))
+ | summarize UsageCount = count(), arg_max(TimeGenerated, SignInAppDisplayName) by SecretID
+ | project AppDisplayName = SignInAppDisplayName, SecretID, TimeGenerated, UsageCount
+ | sort by TimeGenerated desc'
+   Write-Verbose "Final Query : $Query"
+   $ResultRaw = Get-AzureLogAnalyticsRequest -WorkspaceID $WorkspaceID -Query $Query -Token $AzureMonitorToken -ErrorAction Stop
+   if (! $ResultRaw) { return }
+   $localTz = if ($env:WEBSITE_TIME_ZONE) { [System.TimeZoneInfo]::FindSystemTimeZoneById($env:WEBSITE_TIME_ZONE) } else { [System.TimeZoneInfo]::Local }
+   return ($ResultRaw | ForEach-Object {
+    $description = if ($_.SecretID -and $SecretsInfoHash -and $SecretsInfoHash.ContainsKey($_.SecretID)) { $SecretsInfoHash[$_.SecretID].displayName } else { $null }
+    [pscustomobject]@{
+     AppDisplayName = $_.AppDisplayName
+     AppId = $AppID
+     SecretDescription = $description
+     SecretID = $_.SecretID
+     LastUsedDatetime = [System.TimeZoneInfo]::ConvertTimeFromUtc([datetime]::SpecifyKind($_.TimeGenerated, [System.DateTimeKind]::Utc), $localTz)
+     UsageCount = $_.UsageCount
+    }
+   })
+  }
 
   # Get distinct Users directly from Sentinel (avoids pulling/parsing every log line just to dedupe locally)
   if ($ShowUniqueUsers) {
