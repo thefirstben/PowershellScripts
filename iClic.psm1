@@ -19362,6 +19362,8 @@ Function Get-SentinelUserInfo {
   Other authentication steps remain in the output. This does not prove a fresh MFA prompt.
  .PARAMETER AppFilter
   Filter by application ID or display name, matching the sign-in application or resource.
+ .PARAMETER ExcludeWindowsSignIn
+  Exclude sign-ins whose AppDisplayName is Windows Sign In, before results are returned.
  .PARAMETER ShowUniqueDevices
   Return devices and connection counts, with compliance from the latest matching sign-in.
  .PARAMETER ShowUniqueIPs
@@ -19439,7 +19441,8 @@ Function Get-SentinelUserInfo {
   $StartDuration,
   $EndDuration,
   $WorkspaceID,
-  [ValidateSet("DisplayName","Mail","UserPrincipalName")][string]$UserType="UserPrincipalName"
+  [ValidateSet("DisplayName","Mail","UserPrincipalName")][string]$UserType="UserPrincipalName",
+  [switch]$ExcludeWindowsSignIn
  )
 
  try {
@@ -19530,6 +19533,7 @@ Function Get-SentinelUserInfo {
  }
 
   # Add specific query to filter results
+  if ($ExcludeWindowsSignIn) { $QueryStart += '| where AppDisplayName !~ "Windows Sign In" ' }
   if ($AppDisplayNameFilter) { $QueryStart += '| where AppDisplayName == "'+$AppDisplayNameFilter+'"' }
   if ($ResourceDisplayNameFilter) { $QueryStart += '| where ResourceDisplayName == "'+$ResourceDisplayNameFilter+'"' }
   if ($ConditionalAccessShowOnlySuccess) { $QueryStart += '| where ConditionalAccessStatus == "success"' }
@@ -19794,6 +19798,8 @@ Function Get-SentinelDeviceInfo {
   Log Analytics workspace ID. Defaults to $global:SentinelWorkspaceID.
  .PARAMETER AppFilter
   Filter by application ID or display name, matching the sign-in application or resource.
+ .PARAMETER ExcludeWindowsSignIn
+  Exclude sign-ins whose AppDisplayName is Windows Sign In, before results are returned.
 
  .EXAMPLE
   Get-SentinelDeviceInfo -DeviceId '00000000-0000-0000-0000-000000000001' -Duration '7d' -SimplifiedQuery
@@ -19832,7 +19838,8 @@ Function Get-SentinelDeviceInfo {
   $StartDuration,
   $EndDuration,
   $WorkspaceID,
-  $AppFilter
+  $AppFilter,
+  [switch]$ExcludeWindowsSignIn
  )
 
  Get-SentinelUserInfo @PSBoundParameters
