@@ -13482,7 +13482,7 @@ Function Add-AzureAppRegistrationAppRoles { # Add Azure AppRegistrationAppRoles,
   # Parameters mandatory in ALL sets
   [parameter(Mandatory = $true)][Alias("AppRegistrationObjectID")][string]$Application, # App Registration AppID (client ID), Object ID, or Display Name
 
-  [parameter(Mandatory = $true)]$Token,
+  $Token,
 
   # --- Parameter Set 1: IndividualRole ---
   [parameter(Mandatory = $true, ParameterSetName = "IndividualRole")][string]$Description,
@@ -13503,7 +13503,7 @@ Function Add-AzureAppRegistrationAppRoles { # Add Azure AppRegistrationAppRoles,
   Write-Output "The active parameter set is: $($PSCmdlet.ParameterSetName)"
 
   Write-Verbose "Getting Token information"
-  $authDetails = Get-AuthMethod -BoundParameters $PSBoundParameters -PassedToken $Token
+  $authDetails = Get-AuthMethod -BoundParameters $PSBoundParameters -PassedToken $Token -TokenOnly
   $header = $authDetails.Header
   $AppInfo = Get-AzureAppRegistration -Application $Application -Token $authDetails.Token -ErrorAction Stop
   if (!$AppInfo.ID) { Throw "Application not found: $Application" } else { Write-Verbose "Found App with Object ID $($AppInfo.ID)" }
